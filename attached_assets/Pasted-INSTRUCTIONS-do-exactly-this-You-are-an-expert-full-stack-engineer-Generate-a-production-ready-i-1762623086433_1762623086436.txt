@@ -1,0 +1,422 @@
+INSTRUCTIONS (do exactly this):
+You are an expert full-stack engineer. Generate a production-ready implementation of a social media web app called Revel using the stack below. Deliver working code, docs, tests, Docker, and deployment configs. Follow every requirement precisely.
+1) Tech Stack (hard requirement)
+
+
+Frontend: React 18, Vite or CRA, React Router, Axios, Tailwind CSS, Context (or Redux Toolkit if needed), form validation with React Hook Form + Zod.
+
+
+Backend: Java 21, Spring Boot 3, Spring Web, Spring Data JPA (Hibernate), Spring Security with JWT + refresh tokens, Validation, Lombok, Spring WebSocket (STOMP), MapStruct for DTO mapping.
+
+
+Database: MySQL 8.
+
+
+Storage: Cloudinary for images (store only URLs in DB).
+
+
+Docs: OpenAPI/Swagger (springdoc-openapi) + auto-generated Postman collection.
+
+
+Infra: Docker + Docker Compose; environment via .env and Spring profiles (dev, prod).
+
+
+CI/CD: Provide a GitHub Actions workflow that runs tests and builds Docker images.
+
+
+Lint/Format: Prettier + ESLint on frontend; Spotless + Checkstyle on backend.
+
+
+2) Core Features
+
+
+Auth: Register, login, logout, refresh token, password hashing (BCrypt), email uniqueness, rate limit auth endpoints.
+
+
+Profiles: View/edit profile (name, username, bio, avatar, website, location). Username must be unique + slug safe.
+
+
+Posts: Create post (caption, image, tags), edit, delete, like/unlike, comment (CRUD), list feed (infinite scroll or cursor pagination).
+
+
+Follow System: Follow/unfollow, followers/following counts, suggested users.
+
+
+Feed: Personalized feed from followed users; explore page (recent + trending by like count).
+
+
+Chat (DM): Real-time one-to-one chat using WebSocket (STOMP), online/offline presence, message read receipts, last message preview.
+
+
+Notifications: Like, comment, follow, message notifications (realtime toast + persisted table); mark as read.
+
+
+Search: Search users by username/display name; search posts by tag/caption text.
+
+
+Moderation basics: Report post/user endpoint (store report reasons), soft-delete posts, simple profanity filter hook.
+
+
+Accessibility: Keyboard navigable UI, alt text for images, ARIA labels.
+
+
+3) Data Model (JPA entities)
+Create these tables with indexes and constraints. Use uuid or bigint IDs; include created_at, updated_at on all.
+
+
+users(id, email unique, username unique, password_hash, name, bio, avatar_url, website, location, roles[USER,ADMIN], created_at, updated_at)
+
+
+follows(id, follower_id->users, followee_id->users, unique(follower_id, followee_id), created_at)
+
+
+posts(id, author_id->users, caption, image_url, like_count, comment_count, tags json/text, created_at, updated_at, is_deleted bool default false)
+
+
+post_likes(id, post_id->posts, user_id->users, unique(post_id, user_id), created_at)
+
+
+comments(id, post_id->posts, author_id->users, content, created_at, updated_at)
+
+
+messages(id, chat_id->chats, sender_id->users, receiver_id->users, content, read bool, created_at)
+
+
+chats(id, user_a_id->users, user_b_id->users, unique(user_a_id, user_b_id), last_message_at)
+
+
+notifications(id, user_id->users, type[LIKE,COMMENT,FOLLOW,DM], ref_id, message, is_read bool, created_at)
+
+
+reports(id, reporter_id->users, target_type[POST,USER], target_id, reason, created_at)
+
+
+Add necessary foreign keys and cascade rules. Provide a schema.sql and data.sql (seed).
+4) REST API (JSON) — versioned under /api/v1
+Auth
+
+
+POST /auth/register (name, email, username, password)
+
+
+POST /auth/login (email/username, password) → returns access + refresh tokens
+
+
+POST /auth/refresh → returns new access token
+
+
+POST /auth/logout (invalidate refresh token)
+
+
+Users & Profiles
+
+
+GET /users/{username} → public profile
+
+
+PUT /users/me (name, bio, avatar_url, website, location)
+
+
+GET /users/me → current user
+
+
+GET /users/{username}/followers / following
+
+
+POST /users/{username}/follow / DELETE /users/{username}/follow
+
+
+GET /users/suggested?limit=10
+
+
+Posts
+
+
+POST /posts (caption, image_url, tags[])
+
+
+GET /posts/{id}
+
+
+DELETE /posts/{id} (author or admin); soft delete
+
+
+GET /feed?cursor=<id>&limit=20 (posts from followed users)
+
+
+GET /explore?sort=trending|recent&cursor=<id>&limit=20
+
+
+POST /posts/{id}/like / DELETE /posts/{id}/like
+
+
+POST /posts/{id}/comments (content)
+
+
+GET /posts/{id}/comments?offset=0&limit=20
+
+
+Search
+
+
+GET /search/users?q=...&limit=20
+
+
+GET /search/posts?q=...&limit=20 (caption and tags)
+
+
+Chat (REST + WebSocket)
+
+
+GET /chats → list conversations with last message
+
+
+GET /chats/{chatId}/messages?cursor=<id>&limit=30
+
+
+WebSocket endpoint /ws using STOMP:
+
+
+Subscribe: /topic/chat.{chatId}
+
+
+Send: /app/chat.send with {chatId, content}
+
+
+Presence: /topic/presence.{userId} for online/offline
+
+
+Mark read: /app/chat.read with {chatId, messageId}
+
+
+
+
+Notifications
+
+
+GET /notifications?onlyUnread=true|false
+
+
+POST /notifications/{id}/read
+
+
+Reports
+
+
+POST /reports (target_type, target_id, reason)
+
+
+Return OpenAPI 3.0 spec for all endpoints, models, and error responses.
+5) Security & Best Practices
+
+
+JWT access tokens (15m) + refresh tokens (7d). Store refresh tokens server-side (DB) with rotation + revoke on logout.
+
+
+BCrypt with strong salt; validate strong passwords.
+
+
+Role-based access: only owner/admin can edit/delete their resources.
+
+
+Input validation with Bean Validation + Zod on frontend; sanitize captions/comments (basic XSS protection).
+
+
+CORS config: allow frontend origin only; secure cookies for refresh token if you choose cookie flow.
+
+
+Rate limiting (e.g., Bucket4j) on auth & search endpoints.
+
+
+File uploads handled client → Cloudinary; backend verifies URL signature if possible.
+
+
+6) Frontend Requirements
+Pages (mobile-first, responsive, Tailwind):
+
+
+Auth: Login, Register (with live validation).
+
+
+Feed: Infinite scroll of posts from followed users; like/comment inline; skeleton loaders.
+
+
+Create Post: Drag-drop image → upload to Cloudinary → preview → add caption/tags → publish.
+
+
+Profile: Header (avatar, name, username, bio, counts), tabs (Posts, Likes), Edit Profile modal, Follow/Unfollow button.
+
+
+Chat: Conversation list (left), message panel (right), realtime updates, “typing…” indicator, read receipts, online dot.
+
+
+Explore/Search: Users + Posts tabs; trending chips/tags.
+
+
+Notifications: Bell icon with unread badge; list with actions; “mark all read”.
+
+
+Settings: Change password, logout.
+
+
+Error/Empty states: Friendly UI for empty feeds, 404, 500.
+
+
+UX Extras:
+
+
+Protected routes (redirect to /login if not authed).
+
+
+Keep auth state in Context/Redux; persist access token safely.
+
+
+Toasts for success/error; global error boundary.
+
+
+Accessible components (buttons, labels, focus rings).
+
+
+7) Project Structure
+Backend (Maven or Gradle):
+com.revel
+ ├─ config/ (security, cors, websocket, rate limit)
+ ├─ controller/
+ ├─ service/
+ ├─ repository/
+ ├─ model/ (entities)
+ ├─ dto/
+ ├─ mapper/ (MapStruct)
+ ├─ exception/ (handlers)
+ └─ util/
+
+Frontend:
+src/
+ ├─ pages/
+ ├─ components/
+ ├─ hooks/
+ ├─ context/ or store/
+ ├─ services/ (axios client, api modules)
+ ├─ utils/
+ └─ styles/
+
+8) Testing
+
+
+Backend: JUnit + Spring Boot Test for controllers/services/repos; test auth flow, follow/unfollow, feed pagination, WebSocket messaging.
+
+
+Frontend: Vitest/RTL for components (Feed, PostCard, ChatBox) and hooks; cypress config skeleton for e2e.
+
+
+Provide coverage scripts in package.json and Gradle/Maven.
+
+
+9) Seeding & Demo
+
+
+Add data.sql to create 5 demo users, 20 posts, some follows/likes/comments, and 2 chat threads.
+
+
+Provide demo creds in README: demo@revel.app / Demo@1234.
+
+
+10) Dev & Deploy
+
+
+Docker Compose with services: revel-frontend, revel-backend, mysql, optional nginx.
+
+
+Healthcheck endpoints; readiness/liveness.
+
+
+GitHub Actions: build, test, docker build & push; sample deploy job.
+
+
+Provide deployment docs for:
+
+
+Local Docker,
+
+
+Render/Railway for backend,
+
+
+Vercel/Netlify for frontend,
+
+
+MySQL on Railway/Azure.
+
+
+
+
+Include .env.example for both apps (API base URL, DB creds, JWT secrets, Cloudinary keys).
+
+
+11) Documentation
+
+
+Root README.md with: overview, features, architecture diagram (ASCII ok), setup steps, env vars, run commands, Swagger URL, and screenshots (placeholders).
+
+
+API.md with endpoint table and curl examples.
+
+
+Postman collection export.
+
+
+12) Performance & Quality
+
+
+Use pagination everywhere; avoid N+1 with JPA @EntityGraph or joins.
+
+
+Add indexes on users(email, username), posts(author_id, created_at), post_likes(post_id, user_id), follows(follower_id, followee_id), messages(chat_id, created_at).
+
+
+Cache suggested users and trending lists (simple in-memory for demo).
+
+
+Deliver fully working code and instructions. Make sure the app runs locally using docker compose up with no manual tweaks beyond .env values.
+
+🧠 EXPLANATION (why each part is in the prompt)
+
+
+Hard requirements & stack: prevents the AI from picking random libraries and ensures your resume-friendly stack (React + Spring Boot + MySQL).
+
+
+Core features list: tells the AI exactly what to build (feed, posts, likes, comments, chat, notifications).
+
+
+Data model: giving exact tables + constraints reduces guesswork and broken relations.
+
+
+Endpoints: removes ambiguity, helps AI generate controllers + DTOs + services cleanly.
+
+
+Security: JWT + refresh + rotation + rate limiting = looks professional and safer.
+
+
+Frontend pages/components: ensures the UI is actually usable and complete (auth → feed → profile → chat).
+
+
+WebSocket spec: tells the AI the topics/paths to implement for realtime chat.
+
+
+Testing + CI/CD + Docker: makes it production-ish and very resume-worthy.
+
+
+Seeding: so you can demo instantly without creating data manually.
+
+
+Docs + OpenAPI + Postman: recruiters love seeing proper API docs and collections.
+
+
+Performance bits: pagination, indexes, and N+1 avoidance make it feel senior.
+
+
+Deploy notes: guarantees you can put it online quickly.
+
+
+
+If you want, I can tailor this prompt for a specific builder (e.g., Bolt.new vs Replit Agents vs Workik) and add exact env keys + Cloudinary upload snippet + sample DTOs so the AI nails it even tighter.
